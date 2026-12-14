@@ -51,16 +51,41 @@ export const ExpressionLabView: React.FC<ExpressionLabViewProps> = ({
             </p>
           </div>
 
-          {!detection?.model_ready && (
-            <button
-              onClick={() => sendCommand("DOWNLOAD_MODEL")}
-              disabled={!connected}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-violet-600 hover:bg-violet-500 text-white transition"
-            >
-              <Download className="w-4 h-4" />
-              Download Face Landmarker Model
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {detection?.model_ready && (
+              <>
+                <button
+                  onClick={() => sendCommand("CALIBRATE_NEUTRAL", { reset: false })}
+                  disabled={!connected || !detection?.face_detected}
+                  title="Look at the camera with a relaxed neutral face and click to zero out resting offsets"
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition disabled:opacity-45"
+                >
+                  <ScanFace className="w-4 h-4" />
+                  {detection?.neutral_calibrated ? "Recalibrate Neutral" : "Calibrate Neutral Face"}
+                </button>
+                {detection?.neutral_calibrated && (
+                  <button
+                    onClick={() => sendCommand("CALIBRATE_NEUTRAL", { reset: true })}
+                    disabled={!connected}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-[#1a1a28] hover:bg-[#232336] text-zinc-300 border border-[#2c2c42] transition disabled:opacity-45"
+                  >
+                    Reset Baseline
+                  </button>
+                )}
+              </>
+            )}
+
+            {!detection?.model_ready && (
+              <button
+                onClick={() => sendCommand("DOWNLOAD_MODEL")}
+                disabled={!connected}
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-violet-600 hover:bg-violet-500 text-white transition"
+              >
+                <Download className="w-4 h-4" />
+                Download Face Landmarker Model
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="bg-[#13131f] border border-sky-500/25 rounded-xl px-4 py-3 text-xs text-sky-200/90 flex items-start gap-2.5">

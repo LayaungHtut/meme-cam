@@ -11,6 +11,7 @@ import websockets
 from websockets.asyncio.server import ServerConnection as WebSocketServerProtocol
 
 from engine.ipc.protocol import (
+    CMD_CALIBRATE_NEUTRAL,
     CMD_CONNECT_VCAM,
     CMD_DELETE_MEME,
     CMD_DELETE_TRIGGER,
@@ -227,6 +228,9 @@ class IPCServer:
                 await ws.send(make_event(EVENT_STATE_SNAPSHOT, self._pipeline.get_full_state(), req_id))
             elif cmd == CMD_UPDATE_SETTINGS:
                 self._pipeline.update_settings(payload)
+                await ws.send(make_event(EVENT_STATE_SNAPSHOT, self._pipeline.get_full_state(), req_id))
+            elif cmd == CMD_CALIBRATE_NEUTRAL:
+                self._pipeline.calibrate_neutral_face(reset=bool(payload.get("reset", False)))
                 await ws.send(make_event(EVENT_STATE_SNAPSHOT, self._pipeline.get_full_state(), req_id))
             elif cmd == CMD_GET_DIAGNOSTICS:
                 diag = await asyncio.to_thread(self._pipeline.get_diagnostics)

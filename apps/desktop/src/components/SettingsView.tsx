@@ -119,7 +119,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 className="w-full bg-[#171722] border border-[#2b2b3f] rounded-xl px-3 py-2.5 text-zinc-100"
               >
                 <option value="face">In Front of Face (Tracked + Fade)</option>
-                <option value="overlay">Corner Overlay (PiP Card)</option>
+                <option value="overlay">Corner Overlay (Soft Fade)</option>
                 <option value="fullscreen">Full Screen Replace</option>
               </select>
             </label>
@@ -145,7 +145,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {(settings.meme_display_mode || "face") !== "fullscreen" && (
             <label className="block space-y-1.5 text-xs pt-2">
               <div className="flex justify-between text-zinc-400">
-                <span>Overlay Card Size</span>
+                <span>Overlay Size</span>
                 <span className="font-mono text-violet-300">
                   {Math.round(Number(settings.overlay_size || 0.32) * 100)}%
                 </span>

@@ -56,6 +56,7 @@ export interface DetectionState {
   head_yaw_deg: number;
   inference_ms: number;
   persistence_progress: Record<string, number>;
+  neutral_calibrated?: boolean;
 }
 
 export interface MemeTrigger {

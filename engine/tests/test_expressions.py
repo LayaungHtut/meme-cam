@@ -92,3 +92,51 @@ def test_persistence_debounce_and_hysteresis_reset() -> None:
     assert analyzer.evaluate(high_surprise).triggered_expression is None
     clock.advance(0.36)
     assert analyzer.evaluate(high_surprise).triggered_expression == "SURPRISE"
+
+
+def test_cross_expression_suppression_and_neutral_calibration() -> None:
+    # 1. Duchenne smile (smile + eye squint) must score LAUGHING, NOT ANGER or SUSPICIOUS
+    duchenne_smile = {
+        "mouthSmileLeft": 0.85,
+        "mouthSmileRight": 0.85,
+        "cheekSquintLeft": 0.70,
+        "cheekSquintRight": 0.70,
+        "eyeSquintLeft": 0.65,
+        "eyeSquintRight": 0.65,
+        "browDownLeft": 0.20,
+        "browDownRight": 0.20,
+    }
+    s_smile = compute_expression_scores(duchenne_smile)
+    assert s_smile["LAUGHING"] > 0.70
+    assert s_smile["ANGER"] < 0.20
+    assert s_smile["SUSPICIOUS"] < 0.20
+
+    # 2. Talking (jawOpen alone) must NOT trigger SURPRISE
+    talking = {"jawOpen": 0.75}
+    s_talk = compute_expression_scores(talking)
+    assert s_talk["SURPRISE"] < 0.20
+
+    # 3. Blinking with squint must NOT trigger ANGER
+    blinking = {
+        "eyeBlinkLeft": 0.90,
+        "eyeBlinkRight": 0.90,
+        "eyeSquintLeft": 0.70,
+        "eyeSquintRight": 0.70,
+    }
+    s_blink = compute_expression_scores(blinking)
+    assert s_blink["ANGER"] < 0.20
+    assert s_blink["SUSPICIOUS"] < 0.20
+
+    # 4. Neutral baseline calibration zeroes out a resting face with elevated browDown/frown
+    resting_face = {
+        "browDownLeft": 0.32,
+        "browDownRight": 0.30,
+        "mouthFrownLeft": 0.30,
+        "mouthFrownRight": 0.28,
+        "eyeSquintLeft": 0.25,
+        "eyeSquintRight": 0.25,
+    }
+    s_before = compute_expression_scores(resting_face)
+    assert s_before["ANGER"] > 0.20
+    s_after = compute_expression_scores(resting_face, neutral_baseline=resting_face)
+    assert all(v == 0.0 for v in s_after.values())

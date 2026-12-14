@@ -135,6 +135,7 @@ class MemeCamPipeline:
             "head_yaw_deg": 0.0,
             "inference_ms": 0.0,
             "persistence_progress": {},
+            "neutral_calibrated": False,
         }
         self._expr_round_robin: dict[str, int] = {}
         self._face_box_lock = threading.Lock()
@@ -372,6 +373,7 @@ class MemeCamPipeline:
                         "head_yaw_deg": det.head_yaw_deg,
                         "inference_ms": det.inference_ms,
                         "persistence_progress": evaluation.persistence_progress,
+                        "neutral_calibrated": self.analyzer.has_neutral_baseline,
                     }
                 else:
                     self._latest_detection = {
@@ -385,6 +387,7 @@ class MemeCamPipeline:
                         "head_yaw_deg": 0.0,
                         "inference_ms": det.inference_ms,
                         "persistence_progress": {},
+                        "neutral_calibrated": self.analyzer.has_neutral_baseline,
                     }
 
                 if t0 - last_emit >= 0.15:
@@ -619,6 +622,18 @@ class MemeCamPipeline:
         )
         self.analyzer.update_configs(self.db.get_expression_configs())
         return updated
+
+    def calibrate_neutral_face(self, reset: bool = False) -> bool:
+        if reset:
+            self.analyzer.clear_neutral_baseline()
+            self._latest_detection["neutral_calibrated"] = False
+            return False
+        blendshapes = self._latest_detection.get("blendshapes") or {}
+        if blendshapes:
+            self.analyzer.set_neutral_baseline(blendshapes)
+            self._latest_detection["neutral_calibrated"] = True
+            return True
+        return False
 
     def update_hotkey(self, payload: dict) -> dict:
         updated = self.db.update_hotkey(

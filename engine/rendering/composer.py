@@ -9,7 +9,7 @@ from typing import Optional
 
 import cv2
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, UnidentifiedImageError
+from PIL import Image, UnidentifiedImageError
 
 from engine.config import ALLOWED_IMAGE_EXTENSIONS, MAX_MEME_FILE_BYTES
 
@@ -242,11 +242,11 @@ def _build_pip_card_rgba(
     frame_height: int,
     size_fraction: float,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Build a cached rounded-corner PiP card with subtle border and drop shadow.
+    """Build a cached meme overlay with soft feathered edges (no hard border/box).
 
     Returns (card_rgb_uint8, alpha_float32_HxWx1) ready for fast ROI alpha blending.
     """
-    clamped_size = max(0.18, min(0.55, float(size_fraction)))
+    clamped_size = max(0.18, min(0.65, float(size_fraction)))
     max_w = max(80, int(round(frame_width * clamped_size)))
     max_h = max(80, int(round(frame_height * clamped_size * 1.15)))
 
@@ -261,57 +261,17 @@ def _build_pip_card_rgba(
         interpolation=cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR,
     )
 
-    radius = max(8, int(round(min(card_w, card_h) * 0.065)))
-    border_w = max(2, int(round(frame_width / 420.0)))
-    shadow_pad = max(8, int(round(frame_width / 90.0)))
-    shadow_offset_y = max(3, shadow_pad // 3)
+    # Smooth superellipse edge feathering: crisp center (d <= 0.60), natural fade to 0 at edges (d >= 1.0)
+    xs = np.linspace(-1.0, 1.0, card_w, dtype=np.float32)
+    ys = np.linspace(-1.0, 1.0, card_h, dtype=np.float32)
+    grid_x, grid_y = np.meshgrid(xs, ys)
+    dist = (np.abs(grid_x) ** 3.0 + np.abs(grid_y) ** 3.0) ** (1.0 / 3.0)
 
-    canvas_w = card_w + shadow_pad * 2
-    canvas_h = card_h + shadow_pad * 2 + shadow_offset_y
+    inner = 0.60
+    t = np.clip((1.0 - dist) / (1.0 - inner), 0.0, 1.0)
+    alpha = (t * t * (3.0 - 2.0 * t))[:, :, np.newaxis]
 
-    # Soft drop shadow
-    shadow_layer = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
-    shadow_draw = ImageDraw.Draw(shadow_layer)
-    shadow_draw.rounded_rectangle(
-        [
-            shadow_pad,
-            shadow_pad + shadow_offset_y,
-            shadow_pad + card_w - 1,
-            shadow_pad + shadow_offset_y + card_h - 1,
-        ],
-        radius=radius,
-        fill=(0, 0, 0, 150),
-    )
-    shadow_layer = shadow_layer.filter(ImageFilter.GaussianBlur(radius=max(3, shadow_pad // 2)))
-
-    # Rounded mask for the meme image
-    mask = Image.new("L", (card_w, card_h), 0)
-    mask_draw = ImageDraw.Draw(mask)
-    mask_draw.rounded_rectangle([0, 0, card_w - 1, card_h - 1], radius=radius, fill=255)
-
-    card_img = Image.fromarray(resized).convert("RGBA")
-    card_img.putalpha(mask)
-
-    # Composite card onto shadow canvas
-    canvas = Image.alpha_composite(
-        shadow_layer,
-        Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0)),
-    )
-    canvas.paste(card_img, (shadow_pad, shadow_pad), card_img)
-
-    # Crisp subtle white/violet border around the card
-    border_draw = ImageDraw.Draw(canvas)
-    border_draw.rounded_rectangle(
-        [shadow_pad, shadow_pad, shadow_pad + card_w - 1, shadow_pad + card_h - 1],
-        radius=radius,
-        outline=(255, 255, 255, 210),
-        width=border_w,
-    )
-
-    rgba_arr = np.asarray(canvas, dtype=np.uint8)
-    card_rgb = np.ascontiguousarray(rgba_arr[:, :, :3])
-    alpha = (rgba_arr[:, :, 3:4].astype(np.float32)) / 255.0
-    return card_rgb, np.ascontiguousarray(alpha)
+    return np.ascontiguousarray(resized), np.ascontiguousarray(alpha)
 
 
 class FrameComposer:

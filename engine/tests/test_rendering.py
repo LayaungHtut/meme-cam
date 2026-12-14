@@ -119,6 +119,13 @@ def test_frame_composer_switches_between_live_meme_and_diagnostic(tmp_path: Path
     assert op_mid == 1.0 and sc_mid == 1.0
     assert op_end == 0.0
 
+    # Feathered edge mask fades smoothly to 0 at corners and stays 1 at center
+    pip = composer.get_meme_pip_card(str(meme_path))
+    assert pip is not None
+    _, alpha = pip
+    assert alpha[0, 0, 0] == 0.0
+    assert alpha[alpha.shape[0] // 2, alpha.shape[1] // 2, 0] == 1.0
+
     diag, source_d = composer.compose(None, None, "LIVE_CAMERA", diagnostic_mode=True)
     assert source_d == "DIAGNOSTIC_BARS"
     assert diag.shape == (720, 1280, 3)
