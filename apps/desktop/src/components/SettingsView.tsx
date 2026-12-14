@@ -107,7 +107,65 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 className="w-full bg-[#171722] border border-[#2b2b3f] rounded-xl px-3 py-2.5 text-zinc-100"
               />
             </label>
+
+            <label className="space-y-1.5">
+              <span className="text-zinc-400">Meme Display Mode</span>
+              <select
+                value={settings.meme_display_mode || "face"}
+                onChange={(e) =>
+                  sendCommand("UPDATE_SETTINGS", { meme_display_mode: e.target.value })
+                }
+                disabled={!connected}
+                className="w-full bg-[#171722] border border-[#2b2b3f] rounded-xl px-3 py-2.5 text-zinc-100"
+              >
+                <option value="face">In Front of Face (Tracked + Fade)</option>
+                <option value="overlay">Corner Overlay (PiP Card)</option>
+                <option value="fullscreen">Full Screen Replace</option>
+              </select>
+            </label>
+
+            <label className="space-y-1.5">
+              <span className="text-zinc-400">Overlay Corner</span>
+              <select
+                value={settings.overlay_position || "top-right"}
+                onChange={(e) =>
+                  sendCommand("UPDATE_SETTINGS", { overlay_position: e.target.value })
+                }
+                disabled={!connected || (settings.meme_display_mode || "face") !== "overlay"}
+                className="w-full bg-[#171722] border border-[#2b2b3f] rounded-xl px-3 py-2.5 text-zinc-100 disabled:opacity-50"
+              >
+                <option value="top-right">Top Right</option>
+                <option value="bottom-right">Bottom Right</option>
+                <option value="top-left">Top Left</option>
+                <option value="bottom-left">Bottom Left</option>
+              </select>
+            </label>
           </div>
+
+          {(settings.meme_display_mode || "face") !== "fullscreen" && (
+            <label className="block space-y-1.5 text-xs pt-2">
+              <div className="flex justify-between text-zinc-400">
+                <span>Overlay Card Size</span>
+                <span className="font-mono text-violet-300">
+                  {Math.round(Number(settings.overlay_size || 0.32) * 100)}%
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0.2}
+                max={0.5}
+                step={0.02}
+                value={Number(settings.overlay_size || 0.32)}
+                onChange={(e) =>
+                  sendCommand("UPDATE_SETTINGS", {
+                    overlay_size: Number(e.target.value),
+                  })
+                }
+                disabled={!connected}
+                className="w-full accent-violet-500"
+              />
+            </label>
+          )}
 
           <label className="block space-y-1.5 text-xs pt-2">
             <div className="flex justify-between text-zinc-400">

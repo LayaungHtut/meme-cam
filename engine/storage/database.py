@@ -98,6 +98,9 @@ DEFAULT_SETTINGS: dict[str, str] = {
     "diagnostic_mode": "false",
     "start_minimized": "false",
     "auto_connect_vcam": "false",
+    "meme_display_mode": "face",
+    "overlay_position": "top-right",
+    "overlay_size": "0.32",
 }
 
 DEFAULT_HOTKEYS: list[tuple[str, str, str]] = [
@@ -184,6 +187,17 @@ class MemeCamDatabase:
                     VALUES (?, ?, ?, NULL, 1)
                     """,
                     (hk_id, combo, action),
+                )
+            # One-time default upgrade: switch existing DBs from previous 'overlay' default to 'face'
+            migrated = self._conn.execute(
+                "SELECT value FROM settings WHERE key = 'face_overlay_default_v1'"
+            ).fetchone()
+            if not migrated:
+                self._conn.execute(
+                    "UPDATE settings SET value = 'face' WHERE key = 'meme_display_mode' AND value = 'overlay'"
+                )
+                self._conn.execute(
+                    "INSERT OR REPLACE INTO settings (key, value) VALUES ('face_overlay_default_v1', 'true')"
                 )
             self._conn.commit()
 

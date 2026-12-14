@@ -24,6 +24,7 @@ class FaceDetectionResult:
     head_yaw_deg: float
     inference_ms: float
     model_ready: bool
+    face_box: Optional[tuple[float, float, float, float]] = None  # normalized (cx, cy, w, h)
     error: Optional[str] = None
 
 
@@ -159,12 +160,27 @@ class MediaPipeFaceDetector:
                     # Approximate yaw from rotation matrix R[0, 2]
                     yaw_deg = math.degrees(math.asin(max(-1.0, min(1.0, float(mat[0, 2])))))
 
+            face_box: Optional[tuple[float, float, float, float]] = None
+            if result.face_landmarks and result.face_landmarks[0]:
+                xs = [lm.x for lm in result.face_landmarks[0]]
+                ys = [lm.y for lm in result.face_landmarks[0]]
+                min_x = max(0.0, min(1.0, min(xs)))
+                max_x = max(0.0, min(1.0, max(xs)))
+                min_y = max(0.0, min(1.0, min(ys)))
+                max_y = max(0.0, min(1.0, max(ys)))
+                bw = max(0.05, max_x - min_x)
+                bh = max(0.05, max_y - min_y)
+                cx = (min_x + max_x) * 0.5
+                cy = (min_y + max_y) * 0.5
+                face_box = (cx, cy, bw, bh)
+
             return FaceDetectionResult(
                 face_detected=True,
                 blendshapes=blendshapes,
                 head_yaw_deg=round(yaw_deg, 2),
                 inference_ms=round(inference_ms, 2),
                 model_ready=True,
+                face_box=face_box,
             )
         except Exception as exc:
             self._last_error = f"Detection error: {exc}"

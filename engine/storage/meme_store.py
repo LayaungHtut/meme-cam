@@ -1,4 +1,4 @@
-"""Safe local meme file import, validation, and starter meme asset generator."""
+"""Safe local meme file import, validation, and bundled meme pack seeding."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import uuid
 from pathlib import Path
 from typing import Optional
 
-from PIL import Image, ImageDraw, ImageFont, UnidentifiedImageError
+from PIL import Image, UnidentifiedImageError
 
 from engine.config import (
     ALLOWED_IMAGE_EXTENSIONS,
@@ -98,127 +98,87 @@ def import_meme_from_base64(
     return dest_path, ALLOWED_MIME_TYPES[ext]
 
 
-def _render_starter_meme(
-    dest_path: Path,
-    headline: str,
-    subtext: str,
-    badge: str,
-    bg_top: tuple[int, int, int],
-    bg_bottom: tuple[int, int, int],
-    accent: tuple[int, int, int],
-) -> None:
-    """Programmatically create a crisp 1280x720 starter meme PNG (CC0 / original art)."""
-    w, h = 1280, 720
-    img = Image.new("RGB", (w, h), bg_top)
-    draw = ImageDraw.Draw(img)
+BUNDLED_MEME_FACES_PACK_KEY = "seeded_meme_faces_pack_v1"
+LEGACY_STARTERS_REMOVED_KEY = "removed_placeholder_starters_v1"
 
-    # Vertical gradient
-    for y in range(h):
-        t = y / float(h - 1)
-        r = int(bg_top[0] * (1 - t) + bg_bottom[0] * t)
-        g = int(bg_top[1] * (1 - t) + bg_bottom[1] * t)
-        b = int(bg_top[2] * (1 - t) + bg_bottom[2] * t)
-        draw.line([(0, y), (w, y)], fill=(r, g, b))
+LEGACY_PLACEHOLDER_FILENAMES: set[str] = {
+    "starter_surprise.png",
+    "starter_laugh.png",
+    "starter_suspicious.png",
+    "starter_anger.png",
+}
 
-    # Frame border
-    draw.rounded_rectangle([36, 36, w - 36, h - 36], radius=28, outline=accent, width=6)
-
-    # Badge pill
-    draw.rounded_rectangle([72, 72, 360, 128], radius=20, fill=accent)
-
-    try:
-        font_badge = ImageFont.truetype("arialbd.ttf", 28)
-        font_big = ImageFont.truetype("arialbd.ttf", 88)
-        font_sub = ImageFont.truetype("arial.ttf", 38)
-    except OSError:
-        font_badge = ImageFont.load_default()
-        font_big = ImageFont.load_default()
-        font_sub = ImageFont.load_default()
-
-    draw.text((96, 84), badge, fill=(14, 14, 18), font=font_badge)
-    draw.text((88, 250), headline, fill=(250, 250, 255), font=font_big)
-    draw.text((88, 390), subtext, fill=(210, 210, 230), font=font_sub)
-    draw.text((88, h - 108), "MEMECAM STARTER PACK  //  REPLACE WITH YOUR OWN MEMES", fill=accent, font=font_badge)
-
-    dest_path.parent.mkdir(parents=True, exist_ok=True)
-    img.save(dest_path, format="PNG")
+BUNDLED_MEME_FACES: list[tuple[str, str, str, str, Optional[str]]] = [
+    ("meme_speed_shocked.jpg", "Shocked Hands On Head", "image/jpeg", "SURPRISE", "hk-slot-1"),
+    ("meme_squid_game_stunned.jpg", "Squid Game Stunned", "image/jpeg", "SURPRISE", None),
+    ("meme_speed_trying_not_to_laugh.jpg", "Trying Not To Laugh", "image/jpeg", "LAUGHING", "hk-slot-2"),
+    ("meme_flight_tongue_out.jpg", "Freaking Out", "image/jpeg", "LAUGHING", None),
+    ("meme_breaking_chains.jpg", "Breaking Chains", "image/jpeg", "LAUGHING", None),
+    ("meme_accepting_fate_dog.jpg", "Accepting Fate Dog", "image/jpeg", "SADNESS", None),
+    ("meme_rodrick_crying.jpg", "Crying Eyes Closed", "image/jpeg", "SADNESS", None),
+    ("meme_get_out_crying.jpg", "Get Out Crying", "image/jpeg", "SADNESS", None),
+    ("meme_doakes_suspicious.jpg", "Doakes Suspicious", "image/jpeg", "SUSPICIOUS", "hk-slot-3"),
+    ("meme_anthony_mackie_smirk.jpg", "Smug Smirk", "image/jpeg", "SUSPICIOUS", None),
+    ("meme_glowing_paper.jpg", "Glowing Paper Squint", "image/jpeg", "SUSPICIOUS", None),
+    ("meme_squid_game_cheering.jpg", "Squid Game Screaming", "image/jpeg", "ANGER", "hk-slot-4"),
+]
 
 
 def ensure_starter_memes(db: MemeCamDatabase) -> None:
-    """Seed original starter memes on first launch so manual and automatic triggers work immediately."""
-    if db.list_memes():
+    """Remove legacy placeholder text cards and seed bundled meme faces once per database."""
+    starter_dir = get_project_root() / "assets" / "default-memes"
+    _remove_legacy_placeholder_starters(db)
+    _ensure_bundled_meme_faces(db, starter_dir)
+    _assign_default_hotkeys_if_empty(db, starter_dir)
+
+
+def _remove_legacy_placeholder_starters(db: MemeCamDatabase) -> None:
+    """Remove the 4 old generated placeholder text memes from existing databases."""
+    if db.get_settings().get(LEGACY_STARTERS_REMOVED_KEY) == "true":
         return
 
-    starter_dir = get_project_root() / "assets" / "default-memes"
-    starter_specs = [
-        (
-            "starter_surprise.png",
-            "Shocked Reaction",
-            "SURPRISE",
-            "WAIT... WHAT?!",
-            "Triggered by wide eyes + open jaw (or Alt+1)",
-            "SURPRISE",
-            "hk-slot-1",
-            (28, 18, 48),
-            (12, 10, 20),
-            (168, 85, 247),
-        ),
-        (
-            "starter_laugh.png",
-            "Big Laugh",
-            "LAUGHING",
-            "AHAHAHA!!",
-            "Triggered by smile + laugh (or Alt+2)",
-            "LAUGHING",
-            "hk-slot-2",
-            (18, 32, 48),
-            (10, 14, 24),
-            (56, 189, 248),
-        ),
-        (
-            "starter_suspicious.png",
-            "Side-Eye Sus",
-            "SUSPICIOUS",
-            "NOT SURE IF...",
-            "Triggered by side-eye / squint (or Alt+3)",
-            "SUSPICIOUS",
-            "hk-slot-3",
-            (38, 26, 16),
-            (16, 12, 12),
-            (250, 204, 21),
-        ),
-        (
-            "starter_anger.png",
-            "Table Flip Mode",
-            "ANGER",
-            "EXCUSE ME?!",
-            "Triggered by furrowed brows (or Alt+4)",
-            "ANGER",
-            "hk-slot-4",
-            (48, 16, 24),
-            (18, 10, 14),
-            (248, 113, 113),
-        ),
-    ]
+    for meme in db.list_memes():
+        file_path = meme.get("file_path") or ""
+        if Path(file_path).name.lower() in LEGACY_PLACEHOLDER_FILENAMES:
+            db.delete_meme(meme["id"])
 
-    for (
-        filename,
-        meme_name,
-        badge,
-        headline,
-        subtext,
-        expr_name,
-        hk_id,
-        bg_top,
-        bg_bottom,
-        accent,
-    ) in starter_specs:
-        path = starter_dir / filename
-        if not path.exists():
-            _render_starter_meme(path, headline, subtext, badge, bg_top, bg_bottom, accent)
-        meme = db.create_meme(name=meme_name, file_path=str(path), mime_type="image/png")
+    db.update_settings({LEGACY_STARTERS_REMOVED_KEY: "true"})
+
+
+def _ensure_bundled_meme_faces(db: MemeCamDatabase, starter_dir: Path) -> None:
+    """Seed the bundled meme faces pack once per database (including existing user DBs)."""
+    if db.get_settings().get(BUNDLED_MEME_FACES_PACK_KEY) == "true":
+        return
+
+    existing_paths = {Path(m["file_path"]).resolve() for m in db.list_memes() if m.get("file_path")}
+    for filename, meme_name, mime_type, expr_name, _hk_id in BUNDLED_MEME_FACES:
+        path = (starter_dir / filename).resolve()
+        if not path.exists() or path in existing_paths:
+            continue
+        meme = db.create_meme(name=meme_name, file_path=str(path), mime_type=mime_type)
         db.upsert_meme_trigger(meme["id"], expr_name, duration_ms=3000, cooldown_ms=5000, priority=1)
-        try:
-            db.update_hotkey(hk_id, meme_id=meme["id"])
-        except Exception:
-            pass
+        existing_paths.add(path)
+
+    db.update_settings({BUNDLED_MEME_FACES_PACK_KEY: "true"})
+
+
+def _assign_default_hotkeys_if_empty(db: MemeCamDatabase, starter_dir: Path) -> None:
+    """Populate unassigned Alt+1..Alt+4 hotkey slots with bundled meme faces."""
+    hotkeys_by_id = {hk["id"]: hk for hk in db.list_hotkeys()}
+    memes_by_path = {
+        Path(m["file_path"]).resolve(): m["id"]
+        for m in db.list_memes()
+        if m.get("file_path")
+    }
+    for filename, _meme_name, _mime_type, _expr_name, hk_id in BUNDLED_MEME_FACES:
+        if not hk_id:
+            continue
+        hk = hotkeys_by_id.get(hk_id)
+        if not hk or hk.get("meme_id"):
+            continue
+        meme_id = memes_by_path.get((starter_dir / filename).resolve())
+        if meme_id:
+            try:
+                db.update_hotkey(hk_id, meme_id=meme_id)
+            except Exception:
+                pass

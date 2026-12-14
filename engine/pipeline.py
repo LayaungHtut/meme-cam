@@ -44,7 +44,7 @@ from engine.ipc.protocol import (
     EVENT_VIRTUAL_CAMERA_READY,
 )
 from engine.reactions.manager import ActiveReaction, EngineState, ReactionManager
-from engine.rendering.composer import FrameComposer
+from engine.rendering.composer import FrameComposer, compute_reaction_transition
 from engine.storage.database import MemeCamDatabase
 from engine.storage.meme_store import (
     ensure_starter_memes,
@@ -82,7 +82,13 @@ class MemeCamPipeline:
         self.virtual_camera_preference = settings.get("virtual_camera_backend", "auto")
         self.diagnostic_mode = settings.get("diagnostic_mode", "false").lower() == "true"
 
-        self.composer = FrameComposer(width=self.output_width, height=self.output_height)
+        self.composer = FrameComposer(
+            width=self.output_width,
+            height=self.output_height,
+            overlay_mode=settings.get("meme_display_mode", "face"),
+            overlay_position=settings.get("overlay_position", "top-right"),
+            overlay_size=float(settings.get("overlay_size", "0.32")),
+        )
         self.reactions = ReactionManager(
             on_reaction_started=self._handle_reaction_started,
             on_reaction_finished=self._handle_reaction_finished,
@@ -131,6 +137,9 @@ class MemeCamPipeline:
             "persistence_progress": {},
         }
         self._expr_round_robin: dict[str, int] = {}
+        self._face_box_lock = threading.Lock()
+        self._smoothed_face_box: Optional[tuple[float, float, float, float]] = None
+        self._last_face_seen_at: float = 0.0
 
     def _emit(self, event_type: str, payload: dict[str, Any]) -> None:
         if self._event_sink:
@@ -244,12 +253,33 @@ class MemeCamPipeline:
             live_rgb = packet.frame_rgb if packet is not None else None
             active_meme_path = active_reaction.file_path if active_reaction else None
 
+            opacity = 1.0
+            scale = 1.0
+            if active_reaction is not None:
+                elapsed_ms = (loop_start - active_reaction.started_at) * 1000.0
+                remaining_ms = active_reaction.remaining_ms(loop_start)
+                opacity, scale = compute_reaction_transition(
+                    elapsed_ms=elapsed_ms,
+                    remaining_ms=remaining_ms,
+                    duration_ms=active_reaction.duration_ms,
+                )
+
+            with self._face_box_lock:
+                face_box = (
+                    self._smoothed_face_box
+                    if (self._smoothed_face_box is not None and (loop_start - self._last_face_seen_at) <= 1.5)
+                    else None
+                )
+
             composed_rgb, source_label = self.composer.compose(
                 live_frame_rgb=live_rgb,
                 active_meme_path=active_meme_path,
                 state=state.value,
                 diagnostic_mode=self.diagnostic_mode,
                 error_detail=self.capture.last_error,
+                face_box=face_box,
+                opacity=opacity,
+                scale=scale,
             )
             self._output_source = source_label
 
@@ -305,6 +335,22 @@ class MemeCamPipeline:
                 det: FaceDetectionResult = self.detector.detect(packet.frame_rgb, timestamp_ms)
 
                 if det.face_detected:
+                    if det.face_box is not None:
+                        with self._face_box_lock:
+                            if self._smoothed_face_box is None:
+                                self._smoothed_face_box = det.face_box
+                            else:
+                                a = 0.35
+                                px, py, pw, ph = self._smoothed_face_box
+                                nx, ny, nw, nh = det.face_box
+                                self._smoothed_face_box = (
+                                    px + a * (nx - px),
+                                    py + a * (ny - py),
+                                    pw + a * (nw - pw),
+                                    ph + a * (nh - ph),
+                                )
+                            self._last_face_seen_at = t0
+
                     evaluation = self.analyzer.evaluate(
                         det.blendshapes, head_yaw_deg=det.head_yaw_deg
                     )
@@ -604,6 +650,12 @@ class MemeCamPipeline:
             self.diagnostic_mode = merged.get("diagnostic_mode", "false").lower() == "true"
         if "virtual_camera_backend" in updates:
             self.virtual_camera_preference = merged.get("virtual_camera_backend", "auto")
+        if any(k in updates for k in ("meme_display_mode", "overlay_position", "overlay_size")):
+            self.composer.set_overlay_config(
+                mode=merged.get("meme_display_mode", "face"),
+                position=merged.get("overlay_position", "top-right"),
+                size=float(merged.get("overlay_size", "0.32")),
+            )
         self._emit(EVENT_SETTINGS_UPDATED, merged)
         return merged
 
